@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Audio Hub - Real-time Monitor</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: #333;
+      padding: 20px;
+      min-height: 100vh;
+    }
+    .container {
+      max-width: 1400px;
+      margin: 0 auto;
+    }
+    h1 {
+      color: white;
+      text-align: center;
+      margin-bottom: 30px;
+      font-size: 2.5em;
+      text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+    }
+    .status-indicator {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      margin-right: 8px;
+      animation: pulse 2s infinite;
+    }
+    .status-indicator.online { background: #10b981; }
+    .status-indicator.offline { background: #ef4444; }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 20px;
+      margin-bottom: 30px;
+    }
+    .card {
+      background: white;
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+      transition: transform 0.2s;
+    }
+    .card:hover {
+      transform: translateY(-5px);
+      box-shadow: 0 8px 12px rgba(0,0,0,0.15);
+    }
+    .card h2 {
+      color: #667eea;
+      margin-bottom: 15px;
+      font-size: 1.3em;
+      border-bottom: 2px solid #667eea;
+      padding-bottom: 10px;
+    }
+    .stat-item {
+      display: flex;
+      justify-content: space-between;
+      padding: 10px 0;
+      border-bottom: 1px solid #eee;
+    }
+    .stat-item:last-child {
+      border-bottom: none;
+    }
+    .stat-label {
+      font-weight: 600;
+      color: #666;
+    }
+    .stat-value {
+      font-weight: bold;
+      color: #333;
+    }
+    .progress-bar {
+      width: 100%;
+      height: 25px;
+      background: #e5e7eb;
+      border-radius: 12px;
+      overflow: hidden;
+      margin-top: 10px;
+    }
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #10b981, #34d399);
+      transition: width 0.3s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      font-weight: bold;
+      font-size: 0.85em;
+    }
+    .api-key-card {
+      grid-column: 1 / -1;
+    }
+    .api-key-item {
+      background: #f9fafb;
+      padding: 15px;
+      border-radius: 8px;
+      margin-bottom: 15px;
+      border-left: 4px solid #667eea;
+    }
+    .api-key-item.disabled {
+      opacity: 0.6;
+      border-left-color: #ef4444;
+    }
+    .api-key-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .api-key-name {
+      font-weight: bold;
+      font-size: 1.1em;
+      color: #333;
+    }
+    .badge {
+      padding: 4px 12px;
+      border-radius: 12px;
+      font-size: 0.85em;
+      font-weight: 600;
+    }
+    .badge.enabled { background: #d1fae5; color: #065f46; }
+    .badge.disabled { background: #fee2e2; color: #991b1b; }
+    .refresh-btn {
+      position: fixed;
+      bottom: 30px;
+      right: 30px;
+      background: #667eea;
+      color: white;
+      border: none;
+      padding: 15px 25px;
+      border-radius: 50px;
+      font-size: 1em;
+      cursor: pointer;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+      transition: all 0.3s;
+    }
+    .refresh-btn:hover {
+      background: #5568d3;
+      transform: scale(1.05);
+    }
+    .last-update {
+      text-align: center;
+      color: white;
+      margin-top: 20px;
+      opacity: 0.8;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>
+      <span class="status-indicator online"></span>
+      Audio Hub - Real-time Monitor
+    </h1>
+
+    <div class="grid" id="metrics-grid">
+      <!-- Metrics will be loaded here -->
+    </div>
+
+    <div class="card api-key-card">
+      <h2>API Keys Status</h2>
+      
+      <!-- API Key Checker -->
+      <div style="background: #f0f9ff; padding: 15px; border-radius: 8px; margin-bottom: 20px; border: 2px solid #3b82f6;">
+        <h3 style="color: #1e40af; margin-bottom: 10px; font-size: 1.1em;">🔑 Check API Key Usage</h3>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <input 
+            type="text" 
+            id="api-key-checker-input" 
+            placeholder="Enter API key to check remaining requests..."
+            style="flex: 1; min-width: 250px; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.95em;"
+          />
+          <button 
+            onclick="checkApiKey()" 
+            style="padding: 10px 20px; background: #3b82f6; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; transition: background 0.2s;"
+            onmouseover="this.style.background='#2563eb'"
+            onmouseout="this.style.background='#3b82f6'"
+          >
+            Check Usage
+          </button>
+        </div>
+        <div id="api-key-check-result" style="margin-top: 10px; padding: 10px; border-radius: 6px; display: none;"></div>
+      </div>
+
+      <div id="api-keys-container">
+        <!-- API keys will be loaded here -->
+      </div>
+    </div>
+
+    <div class="card" style="grid-column: 1 / -1;">
+      <h2>🔴 Live Console - Active Connections</h2>
+      <div id="console-container" style="background: #1a1a1a; color: #00ff00; font-family: 'Courier New', monospace; padding: 15px; border-radius: 8px; max-height: 400px; overflow-y: auto; font-size: 0.9em;">
+        <div id="console-logs">
+          <!-- Console logs will appear here -->
+        </div>
+      </div>
+    </div>
+
+    <div class="last-update" id="last-update">
+      Last updated: <span id="update-time">Loading...</span>
+    </div>
+  </div>
+
+  <button class="refresh-btn" onclick="loadStats()">🔄 Refresh</button>
+
+  <script>
+    function formatBytes(bytes) {
+      if (bytes === 0) return '0 B';
+      const k = 1024;
+      const sizes = ['B', 'KB', 'MB', 'GB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
+    }
+
+    function formatTime(seconds) {
+      if (seconds < 60) return seconds + 's';
+      if (seconds < 3600) return Math.floor(seconds / 60) + 'm ' + (seconds % 60) + 's';
+      const hours = Math.floor(seconds / 3600);
+      const minutes = Math.floor((seconds % 3600) / 60);
+      return hours + 'h ' + minutes + 'm';
+    }
+
+         function renderMetrics(data) {
+       const metrics = data.metrics;
+       const grid = document.getElementById('metrics-grid');
+       
+                 grid.innerHTML = `
+        <div class="card">
+          <h2>System Status</h2>
+          <div class="stat-item">
+            <span class="stat-label">Uptime</span>
+            <span class="stat-value">${formatTime(metrics.uptime_sec)}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Version</span>
+            <span class="stat-value">${metrics.version || '0.1.0'}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Redis</span>
+            <span class="stat-value">${metrics.redis_ok === true ? '✅ Online' : metrics.redis_ok === false ? '❌ Offline' : '⚠️ Not Configured'}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">FFmpeg</span>
+            <span class="stat-value">${metrics.ffmpeg_ok === true ? '✅ Ready' : '❌ Not Available'}</span>
+          </div>
+        </div>
+
+
+
+        <div class="card">
+          <h2>Queue Status</h2>
+          <div class="stat-item">
+            <span class="stat-label">Ingest Queue</span>
+            <span class="stat-value">${metrics.ingest_queue_len || 0}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Errors (5m)</span>
+            <span class="stat-value" style="color: ${metrics.errors_last_5m > 0 ? '#ef4444' : '#10b981'}">${metrics.errors_last_5m || 0}</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Cache Status</h2>
+          <div class="stat-item">
+            <span class="stat-label">Files (Songs)</span>
+            <span class="stat-value" style="font-size: 1.5em; color: #667eea;">${metrics.cache_files || 0}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Size</span>
+            <span class="stat-value">${formatBytes(metrics.cache_bytes || 0)}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Hit Ratio</span>
+            <span class="stat-value">${((metrics.cache_hit_ratio || 0) * 100).toFixed(1)}%</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Connections & Keys</h2>
+          <div class="stat-item">
+            <span class="stat-label">Active Connections</span>
+            <span class="stat-value" style="font-size: 1.5em; color: #667eea;">${metrics.active_streams || 0}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">API Keys</span>
+            <span class="stat-value" style="font-size: 1.5em; color: #667eea;">${data.apiKeys ? data.apiKeys.length : 0}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Total Requests</span>
+            <span class="stat-value" style="font-size: 1.5em; color: #667eea;">${data.totalRequests || 0}</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>System Resources</h2>
+          <div class="stat-item">
+            <span class="stat-label">CPU Load</span>
+            <span class="stat-value">${metrics.cpu_load || 'N/A'}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Memory Usage</span>
+            <span class="stat-value">${metrics.memory_usage || 'N/A'}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Disk I/O</span>
+            <span class="stat-value">${metrics.disk_io || 'N/A'}</span>
+          </div>
+        </div>
+      `;
+    }
+
+        function renderApiKeys(data) {
+      const container = document.getElementById('api-keys-container');
+      
+      if (!data.apiKeys || data.apiKeys.length === 0) {
+        container.innerHTML = '<p>No API keys configured</p>';
+        return;
+      }
+
+      container.innerHTML = data.apiKeys.map(key => {
+        const stats = key.stats || { today: 0, limit: 0, remaining: 0 };
+        const usagePercent = stats.limit > 0 ? (stats.today / stats.limit) * 100 : 0;
+        const isDisabled = !key.enabled;
+        
+        return `
+          <div class="api-key-item ${isDisabled ? 'disabled' : ''}">
+            <div class="api-key-header">
+              <div>
+                <div class="api-key-name">${key.name}</div>
+                ${key.description ? `<div style="color: #666; font-size: 0.9em; margin-top: 5px;">${key.description}</div>` : ''}
+              </div>
+              <span class="badge ${key.enabled ? 'enabled' : 'disabled'}">
+                ${key.enabled ? 'Enabled' : 'Disabled'}
+              </span>
+            </div>
+             
+            <div class="stat-item">
+              <span class="stat-label">Requests Today</span>
+              <span class="stat-value">${stats.today} / ${stats.limit}</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">Remaining</span>
+              <span class="stat-value" style="color: ${stats.remaining > stats.limit * 0.2 ? '#10b981' : '#ef4444'}">${stats.remaining}</span>
+            </div>
+            <div class="progress-bar">
+              <div class="progress-fill" style="width: ${Math.min(usagePercent, 100)}%">
+                ${usagePercent.toFixed(1)}%
+              </div>
+            </div>
+            ${key.lastUsed ? `
+              <div class="stat-item" style="margin-top: 10px; font-size: 0.85em; color: #666;">
+                Last used: ${new Date(key.lastUsed).toLocaleString()}
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    const consoleHistory = [];
+    const maxConsoleLines = 50;
+
+    function renderConsole(data) {
+      const consoleContainer = document.getElementById('console-logs');
+      const connections = data.connections || [];
+      const metrics = data.metrics || {};
+      
+      // Add active streams info
+      if (metrics.active_streams > 0) {
+        const logEntry = {
+          time: new Date(),
+          type: 'info',
+          message: `🎵 ${metrics.active_streams} active stream(s) | ${connections.length} track(s) being played`,
+        };
+        consoleHistory.push(logEntry);
+      }
+      
+      // Add connection details
+      connections.forEach(conn => {
+        if (conn.count > 0) {
+          const logEntry = {
+            time: new Date(),
+            type: 'connection',
+            trackId: conn.trackId,
+            count: conn.count,
+            title: conn.title,
+          };
+          consoleHistory.push(logEntry);
+        }
+      });
+      
+      // Keep only last N entries
+      if (consoleHistory.length > maxConsoleLines) {
+        consoleHistory.splice(0, consoleHistory.length - maxConsoleLines);
+      }
+      
+      if (consoleHistory.length === 0) {
+        consoleContainer.innerHTML = '<div style="color: #888;">No active connections. Waiting for streams...</div>';
+        return;
+      }
+
+      const logs = consoleHistory.map(log => {
+        const timeStr = log.time.toLocaleTimeString();
+        
+        if (log.type === 'connection') {
+          return `
+            <div style="margin-bottom: 8px; padding: 5px; border-left: 3px solid #00ff00;">
+              <span style="color: #00ff88;">[${timeStr}]</span>
+              <span style="color: #00ffff;">🔗 Connection:</span> 
+              <span style="color: #ffff00;">${log.trackId.substring(0, 16)}...</span>
+              <span style="color: #00ff00;">| Count:</span> 
+              <span style="color: #88ff88;">${log.count}</span>
+              ${log.title ? `<span style="color: #00ff00;">| Title:</span> <span style="color: #ffffff;">${log.title}</span>` : ''}
+              <span style="color: #00ff00;">| Action:</span> 
+              <span style="color: #88ff88;">Streaming</span>
+            </div>
+          `;
+        } else {
+          return `
+            <div style="margin-bottom: 8px; padding: 5px; border-left: 3px solid #0088ff;">
+              <span style="color: #00ff88;">[${timeStr}]</span>
+              <span style="color: #ffffff;">${log.message}</span>
+            </div>
+          `;
+        }
+      }).join('');
+      
+      consoleContainer.innerHTML = logs;
+      
+      // Auto scroll to bottom
+      consoleContainer.scrollTop = consoleContainer.scrollHeight;
+    }
+
+    async function loadStats() {
+      try {
+        const response = await fetch('/api/monitor/stats');
+        const data = await response.json();
+        
+        renderMetrics(data);
+        renderApiKeys(data);
+        renderConsole(data);
+        
+        document.getElementById('update-time').textContent = new Date().toLocaleString();
+      } catch (error) {
+        console.error('Failed to load stats:', error);
+        document.getElementById('update-time').textContent = 'Error loading stats';
+      }
+    }
+
+         // Load stats on page load and refresh every 2 seconds
+     loadStats();
+     setInterval(loadStats, 2000);
+
+           // API Key Checker Function
+      async function checkApiKey() {
+        const input = document.getElementById('api-key-checker-input');
+        const resultDiv = document.getElementById('api-key-check-result');
+        
+        if (!input || !resultDiv) return;
+        
+        const apiKey = input.value.trim();
+       
+       if (!apiKey) {
+         resultDiv.style.display = 'block';
+         resultDiv.style.background = '#fee2e2';
+         resultDiv.style.border = '1px solid #ef4444';
+         resultDiv.style.color = '#991b1b';
+         resultDiv.innerHTML = '⚠️ Please enter an API key';
+         return;
+       }
+       
+       try {
+         resultDiv.style.display = 'block';
+         resultDiv.style.background = '#f9fafb';
+         resultDiv.style.border = '1px solid #d1d5db';
+         resultDiv.style.color = '#374151';
+         resultDiv.innerHTML = '⏳ Checking...';
+         
+         const response = await fetch('/api/monitor/check-key', {
+           method: 'POST',
+           headers: {
+             'Content-Type': 'application/json',
+           },
+           body: JSON.stringify({ apiKey }),
+         });
+         
+         const data = await response.json();
+         
+         if (data.success) {
+           const percentUsed = data.limit > 0 ? ((data.today / data.limit) * 100).toFixed(1) : 0;
+           const percentRemaining = data.limit > 0 ? ((data.remaining / data.limit) * 100).toFixed(1) : 0;
+           const statusColor = data.remaining > data.limit * 0.2 ? '#10b981' : '#ef4444';
+           const statusIcon = data.enabled ? '✅' : '❌';
+           
+           resultDiv.style.background = data.enabled ? '#ecfdf5' : '#fee2e2';
+           resultDiv.style.border = `1px solid ${data.enabled ? '#10b981' : '#ef4444'}`;
+           resultDiv.style.color = data.enabled ? '#065f46' : '#991b1b';
+           
+           resultDiv.innerHTML = `
+             <div style="font-weight: 600; margin-bottom: 8px;">
+               ${statusIcon} <strong>${data.name || 'Unknown Key'}</strong>
+               ${data.enabled ? '<span style="color: #10b981; margin-left: 10px;">(Enabled)</span>' : '<span style="color: #ef4444; margin-left: 10px;">(Disabled)</span>'}
+             </div>
+             ${data.description ? `<div style="font-size: 0.9em; margin-bottom: 10px; color: #666;">${data.description}</div>` : ''}
+             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 10px;">
+               <div>
+                 <div style="font-size: 0.85em; color: #666;">Requests Today</div>
+                 <div style="font-size: 1.3em; font-weight: bold; color: #1f2937;">${data.today} / ${data.limit}</div>
+               </div>
+               <div>
+                 <div style="font-size: 0.85em; color: #666;">Remaining</div>
+                 <div style="font-size: 1.3em; font-weight: bold; color: ${statusColor};">${data.remaining}</div>
+               </div>
+               <div>
+                 <div style="font-size: 0.85em; color: #666;">Usage</div>
+                 <div style="font-size: 1.1em; font-weight: bold; color: #1f2937;">${percentUsed}%</div>
+               </div>
+             </div>
+             <div style="margin-top: 10px;">
+               <div style="width: 100%; height: 20px; background: #e5e7eb; border-radius: 10px; overflow: hidden;">
+                 <div style="width: ${Math.min(percentUsed, 100)}%; height: 100%; background: linear-gradient(90deg, ${data.remaining > data.limit * 0.2 ? '#10b981' : '#ef4444'}, ${data.remaining > data.limit * 0.2 ? '#34d399' : '#f87171'}); display: flex; align-items: center; justify-content: center; color: white; font-size: 0.75em; font-weight: bold;">
+                   ${percentUsed}%
+                 </div>
+               </div>
+             </div>
+             ${data.lastUsed ? `<div style="margin-top: 10px; font-size: 0.85em; color: #666;">Last used: ${new Date(data.lastUsed).toLocaleString()}</div>` : ''}
+           `;
+         } else {
+           resultDiv.style.background = '#fee2e2';
+           resultDiv.style.border = '1px solid #ef4444';
+           resultDiv.style.color = '#991b1b';
+           resultDiv.innerHTML = `❌ <strong>Error:</strong> ${data.error || 'Invalid API key'}`;
+         }
+       } catch (error) {
+         resultDiv.style.display = 'block';
+         resultDiv.style.background = '#fee2e2';
+         resultDiv.style.border = '1px solid #ef4444';
+         resultDiv.style.color = '#991b1b';
+         resultDiv.innerHTML = `❌ <strong>Error:</strong> Failed to check API key. ${error instanceof Error ? error.message : 'Unknown error'}`;
+       }
+     }
+
+           // Allow Enter key to trigger check
+      document.addEventListener('DOMContentLoaded', () => {
+        const input = document.getElementById('api-key-checker-input');
+        if (input) {
+          input.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+              checkApiKey();
+            }
+          });
+        }
+      });
+   </script>
+ </body>
+ </html>

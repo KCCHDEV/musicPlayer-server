@@ -1,0 +1,19 @@
+[
+  {
+    "key": "dev-key-123",
+    "name": "Development Key",
+    "description": "Default development API key",
+    "requestsPerDay": 1000,
+    "enabled": true,
+    "createdAt": "2024-01-01T00:00:00.000Z",
+    "lastUsed": "2025-11-04T06:48:10.012Z"
+  },
+  {
+    "key": "production-key-456",
+    "name": "Production Key",
+    "description": "Production API key with higher rate limit",
+    "requestsPerDay": 10000,
+    "enabled": true,
+    "createdAt": "2024-01-01T00:00:00.000Z"
+  }
+]
